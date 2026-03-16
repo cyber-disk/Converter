@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DAV to MP4 Browser Converter</title>
+    <script src="https://ghcdn.rawgit.org/gzuidhof/coi-serviceworker/master/coi-serviceworker.js"></script>
+    <style>
+        :root { --primary: #2563eb; --bg: #f8fafc; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .card { background: white; padding: 2.5rem; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
+        h2 { color: #1e293b; margin-bottom: 1.5rem; }
+        .file-input { margin-bottom: 1.5rem; border: 2px dashed #cbd5e1; padding: 20px; border-radius: 8px; cursor: pointer; }
+        button { background: var(--primary); color: white; border: none; padding: 12px 24px; border-radius: 6px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; width: 100%; }
+        button:disabled { background: #94a3b8; cursor: not-allowed; }
+        #log { margin-top: 1.5rem; font-size: 0.85rem; color: #64748b; background: #f1f5f9; padding: 10px; border-radius: 4px; min-height: 40px; word-break: break-all; }
+        progress { width: 100%; margin-top: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>.DAV Converter</h2>
+    <div class="file-input">
+        <input type="file" id="uploader" accept=".dav">
+    </div>
+    <button id="btn">Convert to MP4</button>
+    <progress id="progress" value="0" max="100"></progress>
+    <div id="log">Select a file to begin</div>
+</div>
+
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+
+<script>
+    const { createFFmpeg, fetchFile } = FFmpeg;
+    const ffmpeg = createFFmpeg({ log: true });
+    
+    const btn = document.getElementById('btn');
+    const uploader = document.getElementById('uploader');
+    const log = document.getElementById('log');
+    const progress = document.getElementById('progress');
+
+    btn.addEventListener('click', async () => {
+        const file = uploader.files[0];
+        if (!file) return alert("Please select a .dav file!");
+
+        try {
+            btn.disabled = true;
+            log.innerText = "Loading FFmpeg core...";
+            
+            if (!ffmpeg.isLoaded()) {
+                await ffmpeg.load();
+            }
+
+            log.innerText = "Processing video... (Proprietary DAV to MP4)";
+            progress.style.display = "block";
+
+            // Write the file to the virtual file system
+            ffmpeg.FS('writeFile', 'input.dav', await fetchFile(file));
+
+            // Execute conversion. 
+            // -c copy is used because DAV is usually just H.264 video in a weird wrapper.
+            await ffmpeg.run('-i', 'input.dav', '-c', 'copy', 'output.mp4');
+
+            log.innerText = "Success! Preparing download...";
+            
+            const data = ffmpeg.FS('readFile', 'output.mp4');
+            const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = file.name.replace('.dav', '.mp4');
+            a.click();
+
+            log.innerText = "Done! Check your downloads.";
+        } catch (err) {
+            console.error(err);
+            log.innerText = "Error: " + err.message;
+        } finally {
+            btn.disabled = false;
+            progress.style.display = "none";
+        }
+    });
+
+    // Optional: Track progress if FFmpeg provides it
+    ffmpeg.setProgress(({ ratio }) => {
+        progress.value = ratio * 100;
+    });
+</script>
+
+</body>
+</html>
